@@ -130,6 +130,9 @@ table{width:100%;border-collapse:collapse;font-size:15px}td{padding:6px 0;border
 .wal+.wal{border-top:1px solid var(--line);margin-top:14px;padding-top:14px}.wal .btns{margin-top:10px}
 .check{display:flex;align-items:center;gap:12px;min-height:48px;margin-bottom:14px}.check input{width:24px;height:24px;accent-color:var(--green);flex:none}
 .only-pad{display:none!important}
+.sums{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:10px}.sums div{background:var(--card);border-radius:12px;padding:8px 2px;text-align:center;font-size:13px;color:var(--sub)}.sums b{display:block;font-size:20px;color:var(--ink)}
+.copy{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin:8px 0 14px}.copy code{display:block;font:14px/1.5 ui-monospace,Menlo,monospace;word-break:break-all;margin-bottom:10px;user-select:all;-webkit-user-select:all}
+.guide li{margin-bottom:12px}.guide h3{font-size:18px;margin:22px 0 6px}
 ol{margin:8px 0 0;padding-left:22px}
 @media(min-width:760px){
  .app{max-width:1300px;padding:calc(var(--st) + 20px) 28px calc(var(--sb) + 40px) 244px;margin:0 auto 0 0}
@@ -188,7 +191,8 @@ const KINDS=['개인','출장','수입','충전','인센티브'],KB='KB국민카
 const reserved=s=>['직접',NAVER,KB].includes(s)||/^KB\d{4}$/.test(s)||s.includes('|')
 const extra=()=>db.wallets||[TM]
 const myCard=()=>db.card||db.rows.findLast(r=>/^KB\d{4}$/.test(r.src))?.src.slice(2)||''
-const localName=()=>db.local||db.rows.findLast(r=>!reserved(r.src)&&!extra().includes(r.src))?.src||'지역화폐'
+let lnDb,lnVal
+const localName=()=>{if(lnDb!==db){lnVal=db.local||db.rows.findLast(r=>!reserved(r.src)&&!extra().includes(r.src))?.src||'지역화폐';lnDb=db}return lnVal}
 const wallets=()=>[localName(),...extra().filter(w=>w!==localName())]
 const isExp=r=>r.kind==='개인'||r.kind==='출장'
 const isCharge=r=>r.kind==='충전'||r.kind==='인센티브'
@@ -213,8 +217,8 @@ function migrate(d){
 const validDate=s=>/^\d{4}-\d\d-\d\d$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().startsWith(s)
 const amount=n=>Number.isSafeInteger(n)&&n>0&&n<1e12
 const str=s=>typeof s==='string'&&!!s.trim()&&s.length<=150
-const validRow=r=>!!r&&[r.id,r.name,r.cat,r.pay].every(str)&&validDate(r.date)&&KINDS.includes(r.kind)&&str(r.src)&&amount(r.n)&&Number.isInteger(r.paid)&&r.paid>=0&&r.paid<=r.n&&(r.kind==='출장'||!r.paid)&&Array.isArray(r.keys)&&r.keys.every(k=>typeof k==='string'&&k.length<400)&&(!r.cancel||validDate(r.cancel)&&r.cancel>=r.date&&!r.paid)&&typeof r.time==='string'&&(!r.trip||str(r.trip))&&(!r.wallet||str(r.wallet))&&(!r.alloc||Array.isArray(r.alloc)&&r.alloc.every(a=>!!a&&typeof a.id==='string'&&amount(a.n)))
-const valid=d=>!!d&&(!d.card||/^\d{4}$/.test(d.card))&&(!d.local||str(d.local)&&!reserved(d.local))&&(!d.inc||Array.isArray(d.inc)&&d.inc.length>0&&d.inc.every(str))&&(!d.wallets||Array.isArray(d.wallets)&&d.wallets.every(w=>str(w)&&!reserved(w)))&&(!d.open||typeof d.open==='object'&&Object.values(d.open).every(Number.isSafeInteger))&&Array.isArray(d.cats)&&d.cats.length>0&&d.cats.every(str)&&Array.isArray(d.rows)&&d.rows.every(validRow)&&new Set(d.rows.map(r=>r.id)).size===d.rows.length
+const validRow=r=>!!r&&[r.id,r.name,r.cat,r.pay].every(str)&&validDate(r.date)&&KINDS.includes(r.kind)&&str(r.src)&&amount(r.n)&&Number.isInteger(r.paid)&&r.paid>=0&&r.paid<=r.n&&(r.kind==='출장'||!r.paid)&&Array.isArray(r.keys)&&r.keys.every(k=>typeof k==='string'&&k.length<400)&&(!r.cancel||validDate(r.cancel)&&r.cancel>=r.date&&!r.paid)&&typeof r.time==='string'&&(!r.trip||str(r.trip))&&(!r.wallet||str(r.wallet))&&(!r.part||Array.isArray(r.part)&&r.part.every(p=>!!p&&validDate(p.d)&&amount(p.n)))&&(!r.alloc||Array.isArray(r.alloc)&&r.alloc.every(a=>!!a&&typeof a.id==='string'&&amount(a.n)))
+const valid=d=>!!d&&(!d.card||/^\d{4}$/.test(d.card))&&(!d.local||str(d.local)&&!reserved(d.local))&&(!d.inc||Array.isArray(d.inc)&&d.inc.length>0&&d.inc.every(str))&&(!d.skip||Array.isArray(d.skip)&&d.skip.every(k=>typeof k==='string'&&k.length<400))&&(!d.wallets||Array.isArray(d.wallets)&&d.wallets.every(w=>str(w)&&!reserved(w)))&&(!d.open||typeof d.open==='object'&&Object.values(d.open).every(Number.isSafeInteger))&&Array.isArray(d.cats)&&d.cats.length>0&&d.cats.every(str)&&Array.isArray(d.rows)&&d.rows.every(validRow)&&new Set(d.rows.map(r=>r.id)).size===d.rows.length
 let storageOK=true,raw=null,db=fresh(),broken=false,rescue=null
 function load(){
  broken=false;rescue=null
@@ -227,7 +231,7 @@ function load(){
   const seen=new Set(),rows=d.rows.filter(r=>validRow(r)&&!seen.has(r.id)&&seen.add(r.id))
   const cats=Array.isArray(d.cats)?d.cats.filter(str):[]
   rescue={d:{cats:cats.length?cats:fresh().cats,rows},total:d.rows.length}
-  for(const k of ['v','inc','card','local','wallets','open'])if(d[k]&&valid({...rescue.d,[k]:d[k]}))rescue.d[k]=d[k]
+  for(const k of ['v','inc','card','local','wallets','open','skip'])if(d[k]&&valid({...rescue.d,[k]:d[k]}))rescue.d[k]=d[k]
   rescue.d=migrate(rescue.d)
  }
 }
@@ -299,7 +303,7 @@ function dayText(d){
  const w='일월화수목금토'[new Date(d+'T00:00:00Z').getUTCDay()]
  return (d.slice(0,4)===today().slice(0,4)?'':d.slice(0,4)+'년 ')+Number(d.slice(5,7))+'월 '+Number(d.slice(8))+'일 '+w
 }
-const statusText=r=>r.cancel?'취소 '+r.cancel.slice(5).replace('-','/'):r.kind==='출장'?r.paid===r.n?'정산 완료':'미정산 '+won(r.n-r.paid):''
+const statusText=r=>r.cancel?'취소 '+r.cancel.slice(5).replace('-','/'):r.kind==='출장'?r.paid===r.n?'정산 완료':'미정산 '+won(r.n-r.paid):r.part?.length?'부분취소 '+won(sumOf(r.part,p=>p.n)):''
 
 /* ---------- 화면 ---------- */
 function rowHTML(r,date){
@@ -328,6 +332,7 @@ function home(){
  let side='<button class="alert'+(w.length?'':' calm')+'" data-act="tab" data-tab="trip"><span>'+(w.length?'<small>아직 못 받은 출장비 · 전체 기간</small><b>'+won(sumOf(w,r=>r.n-r.paid))+'</b><small>'+w.length+'건, 가장 오래된 지출 '+dayText(w.map(r=>r.date).sort()[0])+'</small>':'<b>출장비 정산</b><small>못 받은 출장비가 없습니다</small>')+'</span><span style="flex:none;font-size:24px" aria-hidden="true">›</span></button>'
  const days=m.at?Math.round((Date.parse(today())-Date.parse(m.at))/864e5):null
  if(db.rows.length&&(days===null||days>=7&&m.edits))side+='<button class="alert calm" data-act="backup"><span><b>'+(days===null?'아직 백업한 적이 없습니다':'마지막 백업 후 '+days+'일 지났습니다')+'</b><small>누르면 백업 파일을 만듭니다</small></span><span style="flex:none;font-size:24px" aria-hidden="true">›</span></button>'
+ side+='<button class="alert calm" data-act="kbfile"><span><b>국민카드 문자함 불러오기</b><small>단축어가 모아 둔 문자 파일에서 새 결제만 가져옵니다</small></span><span style="flex:none;font-size:24px" aria-hidden="true">›</span></button>'
  side+='<div class="card"><h2>선불카드 잔액</h2>'+wallets().map(n=>{const b=balance(n),on=isOpen(n);return '<div class="wal"><div class="between"><span style="font-weight:600">'+esc(n)+'</span>'+(on?'<b style="font-size:20px'+(b<0?';color:var(--red)':'')+'">'+won(b)+'</b>':'<span class="sub">잔액 미설정</span>')+'</div>'+(on&&b<0?'<p class="sub">빠진 충전 기록이 있거나 시작 잔액이 다릅니다.</p>':'')+'<div class="btns"><button class="btn" data-act="type" data-type="충전" data-w="'+esc(n)+'">충전</button><button class="btn" data-act="adjust" data-w="'+esc(n)+'">'+(on?'잔액 맞추기':'현재 잔액 입력')+'</button></div></div>'}).join('')+'</div>'
  const cs=byCat(a.filter(isExp)),recent=db.rows.filter(r=>r.date.startsWith(S.ym)).sort(newest).slice(0,6)
  const top=cs.length?'<div class="card"><div class="between" style="margin-bottom:6px"><h2>어디에 썼나</h2><button class="btn" data-act="tab" data-tab="ana">분석</button></div>'+cs.slice(0,4).map(([k,v])=>'<div class="catline"><div class="between"><span>'+esc(k)+'</span><span>'+won(v)+' <span class="sub">'+Math.round(v/exp*100)+'%</span></span></div><div class="bar"><i style="width:'+v/exp*100+'%"></i></div></div>').join('')+(cs.length>4?'<p class="sub">그 외 '+(cs.length-4)+'개 항목 '+won(sumOf(cs.slice(4),c=>c[1]))+'</p>':'')+'</div>':''
@@ -423,7 +428,7 @@ function set(){
  $('v-set').innerHTML='<div class="card stack"><h2 style="margin:0">백업</h2><p class="sub">기록은 이 기기의 브라우저에만 있습니다. 마지막 백업: '+(m.at?dayText(m.at):'없음')+' · 현재 '+db.rows.length+'건</p><button class="btn main" data-act="backup">백업 파일 만들기</button><button class="btn" data-act="csv">엑셀용 CSV 만들기</button><p class="sub">암호화되지 않은 파일이니 개인 공간(파일 앱, iCloud Drive)에 보관하세요.</p></div>'
  +'<div class="card stack"><h2 style="margin:0">복원</h2>'+restoreHTML()+'<p class="sub">교체 직전의 기록은 자동으로 보관됩니다.</p>'+(p?'<button class="btn" data-act="undoall">'+p.at+' 교체 전 상태로 되돌리기 ('+p.d.rows.length+'건)</button>':'')+'</div>'
  +'<div class="card"><h2>'+esc(localName())+' 대조</h2><p class="sub">'+ymText(S.ym)+' 장부 합계</p><b style="font-size:22px">'+won(cardTotal())+'</b><label class="field" style="margin:12px 0 0"><span class="lb">앱에 표시된 월 순결제액</span><input id="check" inputmode="numeric" data-money placeholder="0"></label><p id="diff" role="status" style="margin-top:8px;font-weight:600"></p><label class="field" style="margin:14px 0 10px"><span class="lb">지역화폐 이름 (이 기기에만 저장)</span><input id="localname" maxlength="40" value="'+esc(localName())+'"></label><button class="btn wide" data-act="savelocal">이름 저장</button></div>'
- +'<div class="card"><h2>항목과 선불카드</h2><label class="field"><span class="lb">지출 항목 (쉼표로 구분)</span><textarea id="cats" rows="4">'+esc(db.cats.join(', '))+'</textarea></label><label class="field"><span class="lb">수입 항목</span><textarea id="inc" rows="2">'+esc((db.inc||INC).join(', '))+'</textarea></label><label class="field"><span class="lb">'+esc(localName())+' 외 선불카드</span><input id="wallets" value="'+esc(extra().join(', '))+'"></label><button class="btn wide" data-act="savecats">저장</button><p class="sub" style="margin-top:10px">이름을 바꾸거나 빼도 이미 기록한 내역은 그대로 남습니다.</p></div>'
+ +'<div class="card stack"><h2 style="margin:0">국민카드 문자 자동 수집</h2><p class="sub">아이폰 단축어가 결제 문자에서 필요한 항목만 파일에 모읍니다. 불러오기는 홈 화면에서 합니다.</p><button class="btn" data-act="guide">단축어 설정 방법</button></div><div class="card"><h2>항목과 선불카드</h2><label class="field"><span class="lb">지출 항목 (쉼표로 구분)</span><textarea id="cats" rows="4">'+esc(db.cats.join(', '))+'</textarea></label><label class="field"><span class="lb">수입 항목</span><textarea id="inc" rows="2">'+esc((db.inc||INC).join(', '))+'</textarea></label><label class="field"><span class="lb">'+esc(localName())+' 외 선불카드</span><input id="wallets" value="'+esc(extra().join(', '))+'"></label><button class="btn wide" data-act="savecats">저장</button><p class="sub" style="margin-top:10px">이름을 바꾸거나 빼도 이미 기록한 내역은 그대로 남습니다.</p></div>'
  +(app?'':'<div class="card full"><h2>홈 화면에 앱처럼 추가</h2><ol><li>백업 파일을 먼저 만듭니다.</li><li>Safari의 공유 버튼에서 "홈 화면에 추가"를 누릅니다.</li><li>새 아이콘으로 열어 백업 파일을 복원합니다.</li></ol><p class="sub" style="margin-top:8px">홈 화면 앱과 Safari는 저장 공간이 서로 다릅니다. 아이폰과 아이패드도 자동으로 합쳐지지 않으니 한 기기를 기준으로 쓰세요.</p></div>')
 }
 
@@ -434,7 +439,7 @@ function show(title,html,save){
  if(!$('dlg').open)$('dlg').showModal()
  $('panel').scrollTop=0;$('panel').focus()
 }
-function mayLeave(){return !(dirty||batch.some(x=>['ok','check','cancel'].includes(stateOf(x).s)))||confirm('저장하지 않은 내용이 있습니다. 닫을까요?')}
+function mayLeave(){return !(dirty||batch.some(x=>OPEN.includes(stateOf(x).s)))||confirm('저장하지 않은 내용이 있습니다. 닫을까요?')}
 $('dlg').oncancel=e=>{e.preventDefault();if(mayLeave())$('dlg').close()}
 $('dlg').onclose=()=>{if($('dlg').open)return;batch=[];dirty=false;$('panel').innerHTML='';sync()}
 const done=()=>{dirty=false;batch=[];$('dlg').close()}
@@ -504,7 +509,7 @@ function edit(id,pre={}){
   rows=old?rows.map(y=>y.id===r.id?x:y):[...rows,x];if(extraRow)rows=[...rows,extraRow]
   if(commit({...db,rows})){S.ym=x.date.slice(0,7);done();render();toast(old?'수정했습니다':'저장했습니다',before)}
  }
- if(old)$('del').onclick=()=>{const before=db;if(commit({...db,rows:base.filter(y=>y.id!==r.id)})){done();toast('삭제했습니다',before)}}
+ if(old)$('del').onclick=()=>{const before=db;if(commit({...db,rows:base.filter(y=>y.id!==r.id),...(r.keys.length?{skip:[...new Set([...(db.skip||[]),...r.keys])]}:{})})){done();toast('삭제했습니다',before)}}
 }
 function adjust(w){
  const on=isOpen(w),book=balance(w)
@@ -524,16 +529,17 @@ function adjust(w){
 
 /* ---------- 가져오기 ---------- */
 function openImport(){
- show('가져오기','<button type="button" class="btn" data-act="new" style="margin-bottom:12px">‹ 구분 다시 선택</button>'+radios('source','어디서 가져오나요?',[KB,NAVER,...wallets()],KB)+'<div id="hint"></div><div class="field"><textarea id="input" rows="6" aria-label="가져올 내용" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="여기에 붙여넣기"></textarea></div><div class="btns" style="margin-bottom:18px"><button class="btn" id="paste">붙여넣기</button><button class="btn main" id="review">검토하기</button></div>'+field('또는 텍스트·CSV 파일','<input type="file" id="file" accept=".txt,.csv,.tsv,text/plain,text/csv">')+'<div id="result" aria-live="polite"></div>')
+ setSpan('전체')
+ show('가져오기','<button type="button" class="btn" data-act="new" style="margin-bottom:12px">‹ 구분 다시 선택</button>'+radios('source','어디서 가져오나요?',[KB,NAVER,...wallets()],KB)+'<div id="hint"></div><div class="field"><textarea id="input" rows="6" aria-label="가져올 내용" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="여기에 붙여넣기"></textarea></div><div class="btns" style="margin-bottom:18px"><button class="btn" id="paste">붙여넣기</button><button class="btn main" id="review">검토하기</button></div>'+field('또는 텍스트·CSV 파일','<input type="file" id="file" multiple accept=".txt,.csv,.tsv,text/plain,text/csv">')+'<div id="result" aria-live="polite"></div>')
  const src=()=>$('panel').querySelector('[name=source]:checked').value
  const clear=()=>{batch=[];$('result').innerHTML=''}
  const hint=()=>{
   const s=src();clear()
-  $('hint').innerHTML=s===KB?'<p class="sub" style="margin-bottom:12px">발신번호 1588-1688을 확인하고 카드 문자를 붙여넣으세요. 여러 건을 이어 붙여도 됩니다. 이름 줄은 *로 바꿔도 됩니다.</p>'+field('내 카드 끝 4자리 (이 기기에만 저장)','<input id="card" inputmode="numeric" maxlength="4" placeholder="0000" value="'+esc(myCard())+'">')+field('거래 연도','<input id="year" inputmode="numeric" maxlength="4" value="'+today().slice(0,4)+'">'):'<p class="sub" style="margin-bottom:12px">한 줄에 한 건씩: 날짜와 시각(선택), 사용처, 금액, 구분, 참조번호(선택)<br>예) '+(s===TM?'2026-01-02 08:10,지하철,1550,결제':'2026-01-02,가상상점,12000,결제')+'<br>구분은 결제·취소·충전·인센티브입니다. 실제 결제액만 넣으세요.</p>'+(s!==NAVER?field('캡처 참고용 사진 (글자를 길게 눌러 복사)','<input type="file" accept="image/*" id="pic"><img id="photo" alt="" hidden>'):'')
+  $('hint').innerHTML=s===KB?'<p class="sub" style="margin-bottom:12px">단축어가 모아 둔 문자함 파일을 아래에서 고르거나, 1588-1688에서 온 카드 문자를 붙여넣으세요. 같은 파일을 여러 번 불러와도 새 거래만 나옵니다.</p><button type="button" class="btn wide" data-act="guide" style="margin-bottom:16px">자동 수집 단축어 만드는 방법</button>'+field('내 카드 끝 4자리 (이 기기에만 저장)','<input id="card" inputmode="numeric" maxlength="4" placeholder="0000" value="'+esc(myCard())+'">')+field('거래 연도 (문자를 직접 붙여넣을 때만 사용)','<input id="year" inputmode="numeric" maxlength="4" value="'+today().slice(0,4)+'">'):'<p class="sub" style="margin-bottom:12px">한 줄에 한 건씩: 날짜와 시각(선택), 사용처, 금액, 구분, 참조번호(선택)<br>예) '+(s===TM?'2026-01-02 08:10,지하철,1550,결제':'2026-01-02,가상상점,12000,결제')+'<br>구분은 결제·취소·충전·인센티브입니다. 실제 결제액만 넣으세요.</p>'+(s!==NAVER?field('캡처 참고용 사진 (글자를 길게 눌러 복사)','<input type="file" accept="image/*" id="pic"><img id="photo" alt="" hidden>'):'')
   if($('pic'))$('pic').onchange=()=>{const p=$('pic').files[0];if(!p)return;const u=URL.createObjectURL(p);$('photo').onload=()=>URL.revokeObjectURL(u);$('photo').src=u;$('photo').hidden=false}
  }
  hint();$('panel').querySelectorAll('[name=source]').forEach(e=>e.onchange=()=>{$('input').value='';$('file').value='';hint()})
- $('file').onchange=async()=>{const f=$('file').files[0];if(f){clear();$('input').value=await f.text()}}
+ $('file').onchange=async()=>{const f=[...$('file').files];if(f.length){clear();$('input').value=(await Promise.all(f.map(x=>x.text()))).join('\n');$('review').click()}}
  $('input').oninput=clear
  $('paste').onclick=async()=>{try{$('input').value=await navigator.clipboard.readText();clear()}catch{$('input').focus()}}
  $('review').onclick=()=>{
@@ -544,69 +550,181 @@ function openImport(){
   }
   parse(src(),$('input').value.trim(),$('year')?.value);queue();$('result').scrollIntoView({block:'start',behavior:'smooth'})}
 }
-let bad=[]
+/* ---------- 문자함 형식 ----------
+ 단축어가 필터링한 뒤 최소 항목만 한 줄로 기록:
+ HK1|수신시각|카드끝번호|승인·취소|부분취소 표시|거래 월/일 시:분|금액|가맹점 */
+const smsPattern=c=>'^\\s*(?:\\[Web발신\\]\\s*)?KB국민카드('+c+')(승인|부분취소|취소)[ \\t\\r]*\\n(?![\\s\\S]*\\d{4}[(（]?기업)(?:(?=[\\s\\S]*?(부분취소))|)[^\\n]*\\n-?([\\d,]+)원[^\\n]*\\n(\\d{2}/\\d{2} \\d{2}:\\d{2})[ \\t\\r]*\\n(?!누적)([^\\r\\n]+)[\\s\\S]*$'
+const SMS_OUT='$1|$2|$3|$5|$4|$6',SMS_DATE='yyyy-MM-dd HH:mm:ss'
+const OPEN=['ok','check','cancelok','cancelwait','cancel','partial']
+let bad=[],dupLines=0,rawFile=false,span={k:'전체',from:'',to:''}
+const SPANS=['전체','이번 달','지난달','최근 7일','직접 지정']
+function setSpan(k){
+ const t=today(),m=t.slice(0,7)+'-01'
+ span=k==='이번 달'?{k,from:m,to:addDays(addMonth(m,1),-1)}:k==='지난달'?{k,from:addMonth(m,-1),to:addDays(m,-1)}:k==='최근 7일'?{k,from:addDays(t,-6),to:t}:k==='직접 지정'?{k,from:span.from||m,to:span.to||t}:{k:'전체',from:'',to:''}
+}
+const inSpan=x=>(!span.from||x.date>=span.from)&&(!span.to||x.date<=span.to)
+/* 문자에 없는 연도를 수신 시각에서 판단: 수신보다 하루 넘게 앞서지 않는 가장 가까운 연도 */
+function yearFor(md,rx){
+ const at=Date.parse(rx),y=+rx.slice(0,4)
+ for(const c of [y+1,y,y-1]){const d=c+'-'+md;if(validDate(d)&&Date.parse(d)<=at+864e5)return String(c)}
+ return ''
+}
 function parse(from,s,year){
  const kb=from===KB,src=kb?'KB'+myCard():from
- batch=[];bad=[];const seen={}
- function add(line,date,name,m,type,time='',ref=''){
+ batch=[];bad=[];dupLines=0;rawFile=false;const seen=new Map(),lines=new Set(),ix=index()
+ const no=(why,text)=>bad.push({why,text})
+ function add(line,date,name,m,type,time='',ref='',more={}){
   const n=Number(m.replaceAll(',','')),kind=['충전','인센티브'].includes(type)?type:'개인';name=name.trim()
-  if(!validDate(date)||!amount(n)||!name||name.length>100||!/^([1-9]\d*|[1-9]\d{0,2}(,\d{3})+)$/.test(m))return bad.push(line)
-  const base=[src,date,time,name,n,type,ref].join('|'),occ=seen[base]=(seen[base]||0)+1
-  /* 같은 줄이 두 번 나오면 두 번째부터 순번을 붙여 별도 거래로 구분 */
-  const g=guess(name),own=wallets().includes(src),w=own?kind==='개인'?'':src:type==='결제'?chargeOf(name):''
-  batch.push({id:newId(),date,name,n,kind,time,wallet:w,cat:g||(src===TM&&db.cats.includes('교통비')?'교통비':fallback()),auto:!!g||!own&&!!w,pay:src,src,base,key:occ>1&&!kb?base+'|#'+occ:base,occ,type})
+  if(!validDate(date)||!amount(n)||!name||name.length>100||!/^([1-9]\d*|[1-9]\d{0,2}(,\d{3})+)$/.test(m))return no('날짜나 금액을 읽을 수 없음',line)
+  const base=[src,date,time,name,n,more.partial?'부분취소':type,ref].join('|'),occ=(seen.get(base)||0)+1;seen.set(base,occ)
+  /* 같은 거래가 두 번 나오면 두 번째부터 순번을 붙여 사용자가 확인 */
+  const key=occ>1?base+'|#'+occ:base,done=ix.keys.has(key)
+  const g=done?null:guess(name),own=wallets().includes(src),w=done||own?own&&kind!=='개인'?src:'':type==='결제'?chargeOf(name):''
+  batch.push({id:newId(),date,name,n,kind,time,wallet:w,cat:g||(src===TM&&db.cats.includes('교통비')?'교통비':fallback()),auto:!!g||!own&&!!w,pay:src,src,base,key,occ,type,...more})
  }
  if(!s)return
  if(kb){
-  const text=s.split(/\r?\n/).map(x=>x.trim()).filter(x=>x&&x!=='[Web발신]').join('\n')
-  for(const msg of text.split(/(?=^KB국민카드)/m)){
-   const a=msg.trim().split('\n'),head=a[0]?.match(/^KB국민카드(\d{4})(승인|취소)$/),m=a[2]?.match(/^-?([\d,]+)원(?:\s.*)?$/),d=a[3]?.match(/^(\d\d)\/(\d\d) ([01]\d:[0-5]\d|2[0-3]:[0-5]\d)$/)
-   if(/기업|부분취소/.test(msg)||!head||head[1]!==myCard()||!m||!d||!a[4]||/^누적/.test(a[4])||a.length>6||a[5]&&!/^누적[\d,]+원$/.test(a[5]))bad.push(a.join(' / '))
-   else add(a.join(' / '),year+'-'+d[1]+'-'+d[2],a[4],m[1],head[2]==='승인'?'결제':'취소',d[3])
+  const nowRx=new Date(Date.now()+32400000).toISOString().slice(0,19),rest=[]
+  for(let line of s.split(/\r?\n/)){
+   line=line.replace(/^\uFEFF/,'').trim();if(!line||line==='[Web발신]')continue
+   if(!line.startsWith('HK1|')){rest.push(line);continue}
+   if(lines.has(line)){dupLines++;continue}
+   lines.add(line)
+   const [,rx,card,kind,part,at,m,...nm]=line.split('|').map(x=>x.trim()),t=/^(\d\d)\/(\d\d) ((?:[01]\d|2[0-3]):[0-5]\d)$/.exec(at||'')
+   if(!/^\d{4}-\d\d-\d\d[ T]\d\d:\d\d(:\d\d)?$/.test(rx)||!Number.isFinite(Date.parse(rx.replace(' ','T')+'Z'))||!t||!['승인','취소','부분취소'].includes(kind)||!['','부분취소'].includes(part)||!nm.length){no('줄 형식이 다름',line);continue}
+   if(card!==myCard()){no('다른 카드','끝번호 '+card);continue}
+   const iso=rx.replace(' ','T')+'Z',y=yearFor(t[1]+'-'+t[2],iso)
+   if(!y){no('날짜나 금액을 읽을 수 없음',line);continue}
+   const date=y+'-'+t[1]+'-'+t[2],partial=kind==='부분취소'||!!part&&kind==='취소'
+   add(line,date,nm.join('|'),m,kind==='승인'?'결제':'취소',t[3],'',{partial,late:Date.parse(iso)-Date.parse(date)>45*864e5,odd:kind==='승인'&&!!part})
+  }
+  if(rest.length)for(const msg of rest.join('\n').split(/(?=^KB국민카드)/m)){
+   const a=msg.trim().split('\n'),head=a[0]?.match(/^KB국민카드(\d{4})(승인|부분취소|취소)$/),m=a[2]?.match(/^-?([\d,]+)원(?:\s.*)?$/),d=a[3]?.match(/^(\d\d)\/(\d\d) ([01]\d:[0-5]\d|2[0-3]:[0-5]\d)$/)
+   if(/^KB국민카드\d{4}/.test(a[0])&&(!head||head[1]!==myCard())||/\d{4}[(（]?기업/.test(msg)){no('다른 카드',a[0].slice(0,14));continue}
+   if(/^누적[\d,]+원$/m.test(msg))rawFile=true
+   if(!head){no(/인증/.test(msg)?'인증 문자':/광고/.test(msg)?'광고 문자':'결제 문자가 아님','');continue}
+   if(!m||!d||!a[4]||/^누적/.test(a[4])||a.length>6||a[5]&&!/^누적[\d,]+원$/.test(a[5])){no('문자 형식이 다름',a[0]);continue}
+   const y=/^\d{4}$/.test(year)&&year!==today().slice(0,4)?year:yearFor(d[1]+'-'+d[2],nowRx+'Z')
+   add(a[0],y+'-'+d[1]+'-'+d[2],a[4],m[1],head[2]==='승인'?'결제':'취소',d[3],'',{partial:head[2]==='부분취소'||head[2]==='취소'&&/부분취소/.test(msg)})
   }
  }else for(const line of s.split(/\r?\n/)){
   if(!line.trim())continue
   const m=line.trim().match(/^(\d{4})[.\/-](\d{1,2})[.\/-](\d{1,2})(?:[.,\s]+((?:[01]?\d|2[0-3]):[0-5]\d)(?::\d\d)?)?[.,\s]+([^,\t]+?)[,\s]+"?([\d,]+)"?원?[,\s]+(결제|충전|취소|인센티브)(?:[,\t]([\w-]{1,40}))?$/)
-  if(m)add(line,m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0'),m[5],m[6],m[7],(m[4]||'').padStart(m[4]?5:0,'0'),m[8]||'');else bad.push(line)
+  if(m)add(line,m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0'),m[5],m[6],m[7],(m[4]||'').padStart(m[4]?5:0,'0'),m[8]||'');else no('줄 형식이 다름',line)
  }
 }
+/* 기록이 바뀔 때만 다시 만드는 색인 */
+let ixDb,ixVal
+function index(){
+ if(ixDb!==db){
+  const keys=new Set(db.skip||[]),byN=new Map(),owner=new Map()
+  for(const r of db.rows){for(const k of r.keys){keys.add(k);owner.set(k,r)}byN.has(r.n)?byN.get(r.n).push(r):byN.set(r.n,[r])}
+  ixVal={keys,byN,owner};ixDb=db
+ }
+ return ixVal
+}
+const from=(r,src)=>r.src===src||r.keys.some(k=>k.startsWith(src+'|'))
+const naverish=s=>/네이버|naver/i.test(s)
+const before=(r,x)=>r.date<x.date||r.date===x.date&&(!r.time||!x.time||r.time<=x.time)
+const gapDays=(a,b)=>Math.abs(Date.parse(a)-Date.parse(b))/864e5
 function stateOf(x){
  if(x.saved)return {s:'saved',c:[]}
- if(db.rows.some(r=>r.keys.includes(x.key)))return {s:'done',c:[]}
- const cancel=x.type==='취소'
- const c=db.rows.filter(r=>!r.cancel&&r.n===x.n&&(cancel?(isExp(r)||r.kind==='충전')&&r.date<=x.date&&!r.paid:r.date===x.date&&(x.type==='결제'?isExp(r)||r.kind==='충전':x.type==='충전'&&(r.kind==='충전'&&walletOf(r)===x.wallet||isExp(r)&&chargeOf(r.name)===x.wallet))))
- return {s:cancel?'cancel':c.length||x.occ>1?'check':'ok',c}
+ const ix=index(),same=ix.byN.get(x.n)||[]
+ if(!inSpan(x))return {s:'out',c:[],fresh:!ix.keys.has(x.key)}
+ if(ix.keys.has(x.key))return {s:'done',c:[]}
+ if(x.partial)return {s:'partial',c:db.rows.filter(r=>!r.cancel&&(isExp(r)||r.kind==='충전')&&from(r,x.src)&&norm(r.name)===norm(x.name)&&before(r,x))}
+ if(x.type==='취소'){
+  const c=same.filter(r=>!r.cancel&&(isExp(r)||r.kind==='충전')&&before(r,x)),sure=c.filter(r=>!r.paid&&from(r,x.src)&&norm(r.name)===norm(x.name))
+  const wait=batch.filter(y=>y!==x&&!y.saved&&y.type==='결제'&&inSpan(y)&&y.n===x.n&&norm(y.name)===norm(x.name)&&before(y,x)&&!ix.keys.has(y.key)).length
+  const hid=batch.some(y=>!y.saved&&y.type==='결제'&&!inSpan(y)&&y.n===x.n&&norm(y.name)===norm(x.name)&&before(y,x)&&!ix.keys.has(y.key))
+  if(x.occ===1&&!x.late&&!hid&&sure.length+wait===1)return sure.length?{s:'cancelok',c:sure}:{s:'cancelwait',c:[]}
+  return {s:'cancel',c:c.filter(r=>!r.paid),paid:c.some(r=>r.paid),wait,hid}
+ }
+ const twin=x.occ>1?ix.owner.get(x.base):null
+ /* 같은 출처의 다른 문자에서 온 기록은 별개 결제이므로 중복 후보에서 제외 */
+ const c=same.filter(r=>!r.cancel&&!r.keys.some(k=>k.startsWith(x.src+'|'))&&(x.type==='결제'
+  ?(isExp(r)||r.kind==='충전')&&(r.date===x.date||gapDays(r.date,x.date)<=3&&(from(r,NAVER)&&naverish(x.name)||x.src===NAVER&&naverish(r.name)))
+  :x.type==='충전'&&r.date===x.date&&(r.kind==='충전'&&walletOf(r)===x.wallet||isExp(r)&&chargeOf(r.name)===x.wallet)))
+ return {s:c.length||x.occ>1||x.late||x.odd?'check':'ok',c,twin}
 }
 const toRow=(x,key=x.key)=>({id:x.id,date:x.date,name:x.name,n:x.n,time:x.time,...(x.wallet?{kind:x.kind==='개인'?'충전':x.kind,wallet:x.wallet,cat:x.kind==='개인'?'충전':x.kind}:{kind:x.cat.startsWith('출장')?'출장':x.kind,cat:x.cat}),paid:0,pay:x.pay,src:x.src,keys:[key],...(x.cu?{cu:x.cu}:{})})
 function queue(){
- const st=batch.map(stateOf),cnt=k=>st.filter(o=>o.s===k).length,ok=cnt('ok'),order={ok:0,check:1,cancel:2,done:3,saved:4}
- let h='<h2>검토 결과</h2><p class="sub">바로 저장 '+ok+'건 · 확인 필요 '+(cnt('check')+cnt('cancel'))+'건 · 이미 반영 '+cnt('done')+'건'+(cnt('saved')?' · 방금 저장 '+cnt('saved')+'건':'')+' · 읽지 못함 '+bad.length+'건</p>'
- if(ok)h+='<button class="btn main wide" style="margin-top:12px" data-act="saveall">'+ok+'건 한 번에 저장</button>'
- h+=batch.map((x,i)=>({x,i,...st[i]})).sort((p,q)=>order[p.s]-order[q.s]).map(({x,i,s,c})=>{
-  const tag={ok:'<span class="tag">바로 저장</span>',check:'<span class="tag warn">중복 확인</span>',cancel:'<span class="tag warn">취소</span>',done:'<span class="tag gray">이미 반영됨</span>',saved:'<span class="tag">저장됨</span>'}[s]
-  let b='<div class="item"><div class="between"><b>'+esc(x.name)+'</b>'+tag+'</div><div class="between"><span class="sub">'+esc([dayText(x.date),x.time,x.type].filter(Boolean).join(' · '))+'</span><b>'+won(x.n)+'</b></div>'
+ const st=batch.map(stateOf),cnt=(...k)=>st.filter(o=>k.includes(o.s)).length,ok=cnt('ok'),can=cnt('cancelok'),order={ok:0,check:1,partial:2,cancel:3,cancelok:4,cancelwait:5,done:6,saved:7,out:8}
+ const box=(k,n)=>'<div><b>'+n+'</b>'+k+'</div>'
+ let h='<h2>불러오기 결과</h2><div class="sums">'+box('신규',ok)+box('중복',cnt('done')+dupLines)+box('취소',can+cnt('cancelwait'))+box('확인 필요',cnt('check','cancel','partial'))+box('제외',bad.length)+'</div>'+(cnt('saved')?'<p class="sub" style="margin-top:8px">방금 저장 '+cnt('saved')+'건</p>':'')
+ const outs=st.filter(o=>o.s==='out'),outNew=outs.filter(o=>o.fresh).length
+ if(batch.length)h+='<div style="margin-top:14px"><p class="sub" style="margin-bottom:7px;font-weight:600">가져올 기간 (거래일 기준)</p><div class="chips">'+SPANS.map(k=>'<button type="button" class="chip" data-act="span" data-k="'+k+'" aria-pressed="'+(span.k===k)+'">'+k+'</button>').join('')+'</div>'+(span.k==='직접 지정'?'<div style="display:flex;gap:8px;margin-top:10px"><label style="flex:1;min-width:0"><span class="sub">시작일</span><input type="date" data-span="from" value="'+span.from+'"></label><label style="flex:1;min-width:0"><span class="sub">종료일</span><input type="date" data-span="to" value="'+span.to+'"></label></div>':'')+(span.from&&span.to&&span.from>span.to?'<p class="err" style="margin:8px 0 0">시작일이 종료일보다 늦습니다.</p>':'')+(outs.length?'<p class="sub" style="margin-top:8px">기간 밖 '+outs.length+'건은 저장하지 않습니다.'+(outNew?' 이 중 아직 저장하지 않은 거래가 '+outNew+'건 있습니다. 나중에 기간을 바꿔 가져올 수 있습니다.':'')+'</p>':'')+'</div>'
+ if(rawFile)h+='<p class="item" style="color:var(--orange)">이 내용에는 이름이나 누적 사용액이 든 문자 원문이 있습니다. 가계부에는 저장하지 않지만, 파일이라면 새 단축어로 바꾼 뒤 지우는 것이 좋습니다.</p>'
+ if(ok)h+='<button class="btn main wide" style="margin-top:12px" data-act="saveall">신규 '+ok+'건 한 번에 저장</button>'
+ if(can)h+='<button class="btn wide" style="margin-top:8px" data-act="cancelall">원 승인이 확인된 취소 '+can+'건 반영</button>'
+ const items=batch.map((x,i)=>({x,i,...st[i]})).sort((p,q)=>order[p.s]-order[q.s]),nm=r=>esc([r.date.slice(5),r.time,r.name,r.pay].filter(Boolean).join(' '))
+ const skip=(i,t)=>'<button class="btn red" data-act="skip" data-i="'+i+'">'+t+'</button>'
+ const card=({x,i,s,c,twin,paid,wait,hid})=>{
+  const tag={ok:'<span class="tag">신규</span>',check:'<span class="tag warn">확인 필요</span>',partial:'<span class="tag warn">부분취소 확인</span>',cancel:'<span class="tag warn">취소 확인</span>',cancelok:'<span class="tag">취소</span>',cancelwait:'<span class="tag">취소</span>',done:'<span class="tag gray">중복</span>',saved:'<span class="tag">저장됨</span>'}[s]
+  let b='<div class="item"><div class="between"><b>'+esc(x.name)+'</b>'+tag+'</div><div class="between"><span class="sub">'+esc([dayText(x.date),x.time,x.partial?'부분취소':x.type].filter(Boolean).join(' · '))+'</span><b>'+won(x.n)+'</b></div>',why='',btn=''
   if((s==='ok'||s==='check')&&x.kind==='개인')b+='<select data-cat="'+i+'" aria-label="'+esc(x.name)+' 항목"><optgroup label="지출">'+[...new Set([...db.cats,x.cat])].map(k=>'<option value="c'+esc(k)+'"'+(!x.wallet&&k===x.cat?' selected':'')+'>'+esc(k)+(!x.wallet&&k===x.cat&&x.auto?' (지난 기록으로 자동)':'')+'</option>').join('')+'</optgroup><optgroup label="지출 아님">'+wallets().filter(w=>w!==x.src).map(w=>'<option value="w'+esc(w)+'"'+(w===x.wallet?' selected':'')+'>'+esc(w)+' 충전'+(w===x.wallet&&x.auto?' (이름으로 자동)':'')+'</option>').join('')+'</optgroup></select>'
-  if(s==='check')b+='<p class="sub" style="margin-top:10px">'+(c.length?'같은 날 같은 금액이 이미 있습니다. 같은 거래면 연결하세요.':'가져온 내용 안에 똑같은 거래가 또 있습니다. 실제로 두 번 결제했으면 별건으로 저장하세요.')+'</p>'
-  if(s==='cancel')b+='<p class="sub" style="margin-top:10px">'+(c.length?'취소할 원래 결제를 고르세요.':'원래 결제를 찾지 못했습니다. 결제부터 저장하면 여기에서 고를 수 있습니다. 이미 정산받은 출장비는 받은 금액을 먼저 0으로 바꾸세요.')+'</p>'
-  if(s==='check'||s==='cancel')b+='<div class="btns" style="flex-direction:column">'+c.map(r=>'<button class="btn" data-act="link" data-i="'+i+'" data-id="'+esc(r.id)+'">'+(s==='cancel'?'취소 반영':'연결')+': '+esc([r.date.slice(5),r.time,r.name,r.pay].filter(Boolean).join(' '))+'</button>').join('')+(s==='check'?'<button class="btn main" data-act="saveone" data-i="'+i+'">별건으로 저장</button>':'')+'</div>'
+  const links=t=>c.slice(0,10).map(r=>'<button class="btn" data-act="link" data-i="'+i+'" data-id="'+esc(r.id)+'">'+t+': '+nm(r)+'</button>').join('')
+  if(s==='check'){
+   const nv=c.some(r=>from(r,NAVER)!==(x.src===NAVER)&&(from(r,NAVER)||x.src===NAVER))
+   why=c.length?(nv?'네이버페이와 카드 문자에 같은 결제가 두 번 잡혔을 수 있습니다.':'같은 날 같은 금액이 이미 있습니다.')+' 같은 거래면 연결하세요.':x.occ>1?'같은 시각·가맹점·금액이 한 번 더 있습니다. 실제로 두 번 결제했으면 별건으로, 같은 문자가 두 번 온 것이면 중복으로 처리하세요.':x.odd?'승인 문자에 부분취소 표시가 있습니다. 내용을 확인하세요.':'결제일과 문자 수신일이 45일 넘게 차이 납니다. 날짜를 확인하세요.'
+   btn=links('같은 거래로 연결')+(twin&&!c.includes(twin)?'<button class="btn" data-act="link" data-i="'+i+'" data-id="'+esc(twin.id)+'">같은 문자임 (중복 처리)</button>':x.occ>1&&!twin?skip(i,'같은 문자임 (중복 처리)'):'')+'<button class="btn main" data-act="saveone" data-i="'+i+'">별건으로 저장</button>'
+  }
+  if(s==='cancelok'){why='원 승인: '+nm(c[0]).replace(/$/,'')+' '+won(c[0].n);btn=links('취소 반영')}
+  if(s==='cancelwait')why='원 승인이 이번 목록에 있습니다. 그 결제를 저장하면 자동으로 연결됩니다.'
+  if(s==='cancel'){why=wait||c.length>1?'원 승인 후보가 여러 건입니다. '+(hid?'기간 밖에도 후보가 있습니다. ':'')+(wait?'결제부터 저장한 뒤 ':'')+'맞는 결제를 고르세요.':c.length?'금액은 같지만 원 승인인지 확실하지 않습니다.':hid?'원 승인이 선택한 기간 밖에 있습니다. 기간을 넓혀 그 결제를 먼저 저장하세요.':paid?'원 승인이 이미 정산받은 출장비입니다. 연결된 출장비 수입을 먼저 삭제하세요.':'원 승인을 찾지 못했습니다. 가계부를 쓰기 전 결제였다면 넘겨도 됩니다.';btn=links('취소 반영')+skip(i,'이 취소는 넘기기')}
+  if(s==='partial'){
+   why='부분취소는 문자 금액이 취소액인지 확인이 필요합니다. 실제로 취소된 금액을 확인하고 원 승인을 고르세요.'
+   b+='<label class="field" style="margin:12px 0 0"><span class="lb">취소된 금액 (원)</span><input inputmode="numeric" data-money data-part="'+i+'" value="'+money(x.partN??x.n)+'"></label>'
+   btn=(c.length?c.slice(0,10).map(r=>'<button class="btn" data-act="part" data-i="'+i+'" data-id="'+esc(r.id)+'">이 결제에서 빼기: '+nm(r)+' '+won(r.n)+'</button>').join(''):'<p class="sub">같은 가맹점의 원 승인을 찾지 못했습니다.</p>')+skip(i,'이 부분취소는 넘기기')
+  }
+  if(why)b+='<p class="sub" style="margin-top:10px">'+why+'</p>'
+  if(btn)b+='<div class="btns" style="flex-direction:column">'+btn+'</div>'
   if(s==='done'&&x.type!=='취소')b+='<button class="btn wide" style="margin-top:10px" data-act="saveone" data-i="'+i+'">같은 결제를 또 했다면 별건 저장</button>'
   return b+'</div>'
- }).join('')
- if(bad.length)h+='<div class="item"><b style="color:var(--red)">읽지 못한 내용 (저장 안 됨)</b>'+bad.slice(0,30).map(l=>'<p class="sub" style="margin-top:6px">'+esc(l.slice(0,200))+'</p>').join('')+(bad.length>30?'<p class="sub">외 '+(bad.length-30)+'건</p>':'')+'</div>'
- if(!batch.length&&!bad.length)h='<p class="empty">붙여넣은 내용이 없습니다.</p>'
+ }
+ const live=items.filter(o=>o.s!=='done'&&o.s!=='out'),need=live.filter(o=>o.s!=='ok'&&o.s!=='saved'),many=live.length>200
+ h+=(many?[...need.slice(0,200),...live.filter(o=>o.s==='ok').slice(0,100)]:live).map(card).join('')+(many?'<p class="sub" style="margin-top:10px">건수가 많아 일부만 표시합니다. 한 번에 저장하면 표시되지 않은 신규 거래도 모두 저장됩니다.</p>':'')
+ const old=items.filter(o=>o.s==='done'),sum=t=>'<summary style="cursor:pointer;color:var(--green);font-weight:600;min-height:44px;display:flex;align-items:center">'+t+'</summary>'
+ if(old.length)h+='<details'+(old.length<=3?' open':'')+' style="margin-top:12px">'+sum('중복 '+old.length+'건 보기 (이미 반영했거나 넘긴 거래)')+old.slice(-50).reverse().map(card).join('')+(old.length>50?'<p class="sub">최근 50건만 표시합니다.</p>':'')+'</details>'
+ if(bad.length){
+  const m=new Map();for(const o of bad)m.set(o.why,[...(m.get(o.why)||[]),o.text])
+  h+='<details style="margin-top:12px"'+(bad.length<=5?' open':'')+'>'+sum('제외 '+bad.length+'건 이유 보기')+'<div class="item">'+[...m].map(([k,v])=>'<p><b>'+k+' '+v.length+'건</b></p>'+v.filter(Boolean).slice(0,10).map(t=>'<p class="sub">'+esc(t.slice(0,120))+'</p>').join('')).join('')+'</div></details>'
+ }
+ if(!batch.length&&!bad.length)h='<p class="empty">가져올 내용이 없습니다.</p>'
  $('result').innerHTML=h
 }
 function saveItems(items){
- const rows=db.rows.slice()
+ const rows=db.rows.slice(),taken=new Set(index().keys)
  for(const x of items){
-  let key=x.key,k=2;const used=q=>rows.some(r=>r.keys.includes(q))
+  let key=x.key,k=2;const used=q=>taken.has(q)
   while(used(key))key=x.base+'|#'+k++
-  rows.push(toRow(x,key))
+  taken.add(key);rows.push(toRow(x,key))
  }
  const before=db
  if(!commit({...db,rows}))return
  items.forEach(x=>x.saved=true);S.ym=items.map(x=>x.date).sort().at(-1).slice(0,7);render()
- if(batch.every(x=>['saved','done'].includes(stateOf(x).s))&&!bad.length){done();toast(items.length+'건 저장했습니다',before)}else queue()
+ if(batch.every(x=>['saved','done'].includes(stateOf(x).s))){done();toast(items.length+'건 저장했습니다',before)}else queue()
+}
+
+function applyLink(x,r){return commit({...db,rows:db.rows.map(y=>y.id===r.id?{...y,keys:[...y.keys,x.key],cancel:x.type==='취소'?x.date:y.cancel||''}:y)})}
+function guide(){
+ batch=[];const c=myCard(),code=(id,t)=>'<div class="copy"><code id="'+id+'">'+esc(t)+'</code><button type="button" class="btn wide" data-act="copy" data-from="'+id+'">복사</button></div>'
+ show('문자 자동 수집 설정','<div class="guide"><p>카드 문자가 오면 아이폰 단축어가 필요한 항목만 골라 파일에 한 줄씩 적습니다. 이름과 누적 사용액은 적지 않고, 인터넷으로 보내지 않습니다.</p>'
+ +'<label class="field" style="margin:16px 0"><span class="lb">내 카드 끝 4자리 (이 기기에만 저장)</span><input id="gcard" inputmode="numeric" maxlength="4" placeholder="0000" value="'+esc(c)+'"></label><div id="gbody"></div></div>')
+ const draw=()=>{
+  const v=$('gcard').value.trim();if(!/^\d{4}$/.test(v)){$('gbody').innerHTML='<p class="sub">끝 4자리를 넣으면 설정 순서가 나옵니다.</p>';return}
+  $('gbody').innerHTML='<h3>1. 준비</h3><ol><li>연락처 앱에서 새 연락처를 만듭니다. 이름은 <b>KB국민카드</b>, 전화번호는 <b>15881688</b>.</li><li>파일 앱 → 나의 iPhone에서 새 폴더 <b>한칸</b>을 만듭니다.</li></ol>'
+  +'<h3>2. 자동화 만들기</h3><ol><li>단축어 앱 → 자동화 → ＋ → <b>메시지</b></li><li>보낸 사람: 연락처 <b>KB국민카드</b></li><li>메시지 내용:'+code('g1','KB국민카드'+v)+'</li><li><b>즉시 실행</b> 선택, 실행 시 알리기는 끄기 → 다음 → <b>새로운 빈 자동화</b></li></ol>'
+  +'<h3>3. 동작 7개 넣기</h3><ol><li><b>텍스트</b>: 칸에 변수 <b>단축어 입력</b>을 넣습니다.</li><li><b>텍스트 일치</b>: 위 텍스트에서 아래 패턴을 찾습니다. 대소문자 구분은 켜 둡니다.'+code('g2',smsPattern(v))+'</li><li><b>만약</b>: <b>일치 항목</b>에 <b>값이 있음</b>. 아래 4~7번은 모두 이 안에 넣고, 그렇지 않으면 칸은 비워 둡니다.</li><li><b>텍스트 대치</b>: 찾을 내용에 2번과 같은 패턴, 대치할 내용에 아래 글자를 넣습니다. 대상은 1번 <b>텍스트</b>, <b>정규 표현식</b> 켜기.'+code('g3',SMS_OUT)+'</li><li><b>날짜 포맷</b>: <b>현재 날짜</b>, 날짜 포맷은 사용자 설정.'+code('g4',SMS_DATE)+'</li><li><b>텍스트</b>: 아래 글자 뒤에 <b>포맷된 날짜</b>, 세로줄 <b>|</b>, <b>업데이트된 텍스트</b>를 차례로 붙입니다. 띄어쓰기와 줄바꿈은 넣지 않습니다.'+code('g5','HK1|')+'</li><li><b>텍스트 파일에 추가</b>: 6번 텍스트를 나의 iPhone의 <b>한칸</b> 폴더, 파일 경로 <b>kb.txt</b>에 추가. <b>새로운 줄</b> 켜기.</li></ol>'
+  +'<p class="sub">나의 iPhone 폴더를 고를 수 없거나 아이패드에서도 불러오려면 iCloud Drive의 단축어 폴더를 고르세요. 이때 자동화는 아이폰 한 대에만 만듭니다.</p>'
+  +'<h3>4. 문자로 시험하기</h3><p class="sub">받은 문자를 붙여넣으면 파일에 무엇이 적히는지 보여 줍니다. 저장하지 않습니다.</p><textarea id="gtest" rows="5" style="margin-top:8px" aria-label="시험할 문자" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="카드 문자 붙여넣기"></textarea><p id="gout" role="status" style="margin-top:8px;font-weight:600"></p>'
+ }
+ draw();$('gcard').oninput=()=>{draw();const v=$('gcard').value.trim();if(/^\d{4}$/.test(v)&&v!==myCard())commit({...db,card:v})}
+ $('panel').oninput=e=>{
+  if(e.target.id!=='gtest')return
+  const t=e.target.value.trim(),re=new RegExp(smsPattern($('gcard').value.trim()))
+  $('gout').textContent=!t?'':re.test(t)?'기록될 내용: HK1|(수신 시각)|'+t.replace(re,SMS_OUT):'기록하지 않는 문자입니다'
+ }
 }
 
 /* ---------- 출장 ---------- */
@@ -675,6 +793,7 @@ const ACT={
  filter:d=>{S.filter=d.f;S.limit=200;const x=$('filters').scrollLeft;render();$('filters').scrollLeft=x},
  more:()=>{S.limit+=200;render()},
  new:()=>{if(broken||$('dlg').open&&!mayLeave())return;batch=[];choose()},
+ kbfile:()=>{openImport();if(myCard())$('file').click();else $('card').focus()},
  type:d=>edit(null,{type:d.type,w:d.w}),
  adjust:d=>adjust(d.w),
  ana:d=>{Object.assign(S.a,{[d.k]:d.v,slice:'',bar:-1});if(d.k==='t')S.a.cat='';if(d.k==='u'){const q=period(S.a.was||'월',S.a.d);if(today()>=q.from&&today()<=q.to)S.a.d=today();S.a.was=d.v}render()},
@@ -691,8 +810,25 @@ const ACT={
  link:d=>{
   const x=batch[d.i],c=x.type==='취소',r=byId(d.id)
   if(!confirm('"'+r.name+' '+won(r.n)+'"에 '+(c?'취소를 반영':'연결')+'할까요?'))return
-  if(commit({...db,rows:db.rows.map(y=>y.id===r.id?{...y,keys:[...y.keys,x.key],cancel:c?x.date:''}:y)}))queue()
+  applyLink(x,r)&&queue()
  },
+ span:d=>{setSpan(d.k);queue()},
+ cancelall:()=>{
+  /* 한 건 반영할 때마다 다시 판정해 같은 승인에 두 번 연결되지 않게 함 */
+  let rows=db.rows,n=0;const start=db
+  for(const x of batch){const o=stateOf(x);if(o.s!=='cancelok')continue;const id=o.c[0].id;rows=rows.map(y=>y.id===id&&!y.cancel?{...y,keys:[...y.keys,x.key],cancel:x.date}:y);n++}
+  if(n&&start===db&&commit({...db,rows}))queue()
+ },
+ skip:d=>{if(confirm('이 문자를 가계부에 넣지 않고 넘길까요? 다음에 불러와도 중복으로 처리됩니다.')&&commit({...db,skip:[...(db.skip||[]),batch[d.i].key]}))queue()},
+ part:d=>{
+  const x=batch[d.i],r=byId(d.id),n=x.partN??x.n
+  if(!amount(n)||n>r.n)return alert('취소된 금액은 1원 이상, 원 결제 '+won(r.n)+' 이하로 입력하세요.')
+  if(r.paid&&r.paid>r.n-n)return alert('이미 정산받은 출장비보다 작아집니다. 연결된 출장비 수입을 먼저 고치세요.')
+  if(!confirm('"'+r.name+'" '+won(r.n)+'에서 '+won(n)+'을 빼고 '+won(r.n-n)+'으로 바꿀까요?'))return
+  if(commit({...db,rows:db.rows.map(y=>y.id!==r.id?y:{...y,keys:[...y.keys,x.key],...(n===y.n?{cancel:x.date}:{n:y.n-n,part:[...(y.part||[]),{d:x.date,n}]})})}))queue()
+ },
+ guide:()=>{if($('dlg').open&&!mayLeave())return;guide()},
+ copy:async(d,el)=>{const t=$(d.from).textContent;try{await navigator.clipboard.writeText(t);el.textContent='복사했습니다'}catch{const g=getSelection();g.selectAllChildren($(d.from));el.textContent='선택했습니다. 길게 눌러 복사하세요'}setTimeout(()=>{if(el.isConnected)el.textContent='복사'},2500)},
  maketrip:makeTrip,settle:d=>{const a=tripRows(d.t).filter(r=>!r.cancel);edit(null,{type:'수입',cat:(db.inc||INC).includes('출장비')?'출장비':undefined,to:tripTo(d.t),n:sumOf(a,r=>r.n-r.paid)})},renametrip:d=>renameTrip(d.t),
  backup,csv,
  savecats:()=>{
@@ -724,6 +860,7 @@ document.addEventListener('input',e=>{
  }
  if(t.matches('[data-money0]')){const d=t.value.replace(/\D/g,'').slice(0,12);t.value=d&&Number(d).toLocaleString('ko-KR')}
  if(t.id==='check'){const d=cardTotal()-digits(t.value);$('diff').textContent=!t.value?'':d?'장부가 '+won(Math.abs(d))+(d>0?' 많습니다':' 적습니다'):'일치합니다'}
+ if(t.dataset.part!==undefined)batch[t.dataset.part].partN=digits(t.value)
  if(t.id==='query'){S.limit=200;list()}
 })
 document.addEventListener('pointerup',e=>{
@@ -733,6 +870,7 @@ document.addEventListener('pointerup',e=>{
 document.addEventListener('change',e=>{
  const t=e.target
  if(t.id==='restore'&&t.files[0])restore(t)
+ if(t.dataset.span){span={...span,[t.dataset.span]:t.value};queue()}
  if(t.id==='month'){S.ym=/^\d{4}-\d\d$/.test(t.value)?t.value:today().slice(0,7);$('query').value='';render()}
  if(t.dataset.cat!==undefined){const x=batch[t.dataset.cat];const v=t.value.slice(1);if(t.value[0]==='w')x.wallet=v;else{x.wallet='';x.cat=v;x.cu=Date.now()}x.auto=false}
 })
