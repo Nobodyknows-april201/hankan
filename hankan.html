@@ -529,7 +529,7 @@ function adjust(w){
 
 /* ---------- 가져오기 ---------- */
 const cardField=()=>field('내 카드 끝 4자리 (이 기기에만 저장)','<input id="card" inputmode="numeric" maxlength="4" placeholder="0000" value="'+esc(myCard())+'">')
-const boxTop=()=>'<div class="card">'+cardField()+'<p style="font-weight:600;margin-bottom:6px">kb.txt 찾는 길</p><ol class="way"><li>아래 <b>kb.txt 고르기</b>를 누르고, 메뉴가 나오면 <b>파일 선택</b>을 누릅니다.</li><li>다른 폴더가 열리면 <b>둘러보기</b>나 왼쪽 위 <b>‹</b>로 처음 목록까지 나갑니다.</li><li><b>iCloud Drive → 단축어(Shortcuts)</b>에서 <b>kb.txt</b>를 누릅니다. 아이폰 안에 저장했다면 <b>나의 iPhone → 한칸</b>입니다.</li></ol><p class="sub" style="margin:8px 0 14px">안 보이면 검색 칸에 kb를 입력하세요.</p><button type="button" class="btn main wide" data-act="pickbox">kb.txt 고르기</button></div><button type="button" class="btn wide" data-act="showmanual" aria-expanded="false" style="margin:12px 0">파일을 못 찾으면 직접 붙여넣기</button>'
+const boxTop=()=>'<div class="card">'+cardField()+'<div id="spanbox" style="margin-bottom:18px">'+spanHTML()+'</div><p style="font-weight:600;margin-bottom:6px">kb.txt 찾는 길</p><ol class="way"><li>아래 <b>kb.txt 고르기</b>를 누르고, 메뉴가 나오면 <b>파일 선택</b>을 누릅니다.</li><li>다른 폴더가 열리면 <b>둘러보기</b>나 왼쪽 위 <b>‹</b>로 처음 목록까지 나갑니다.</li><li><b>iCloud Drive → 단축어(Shortcuts)</b>에서 <b>kb.txt</b>를 누릅니다. 아이폰 안에 저장했다면 <b>나의 iPhone → 한칸</b>입니다.</li></ol><p class="sub" style="margin:8px 0 14px">안 보이면 검색 칸에 kb를 입력하세요.</p><button type="button" class="btn main wide" data-act="pickbox">kb.txt 고르기</button></div><button type="button" class="btn wide" data-act="showmanual" aria-expanded="false" style="margin:12px 0">파일을 못 찾으면 직접 붙여넣기</button>'
 function openImport(box){
  if(box!==true)box=false
  setSpan('전체')
@@ -566,6 +566,7 @@ function setSpan(k){
  const t=today(),m=t.slice(0,7)+'-01'
  span=k==='이번 달'?{k,from:m,to:addDays(addMonth(m,1),-1)}:k==='지난달'?{k,from:addMonth(m,-1),to:addDays(m,-1)}:k==='최근 7일'?{k,from:addDays(t,-6),to:t}:k==='직접 지정'?{k,from:span.from||m,to:span.to||t}:{k:'전체',from:'',to:''}
 }
+const spanHTML=()=>'<p class="sub" style="margin-bottom:7px;font-weight:600">가져올 기간 (거래일 기준)</p><div class="chips">'+SPANS.map(k=>'<button type="button" class="chip" data-act="span" data-k="'+k+'" aria-pressed="'+(span.k===k)+'">'+k+'</button>').join('')+'</div>'+(span.k==='직접 지정'?'<div style="display:flex;gap:8px;margin-top:10px"><label style="flex:1;min-width:0"><span class="sub">시작일</span><input type="date" data-span="from" value="'+span.from+'"></label><label style="flex:1;min-width:0"><span class="sub">종료일</span><input type="date" data-span="to" value="'+span.to+'"></label></div>':'')+(span.from&&span.to&&span.from>span.to?'<p class="err" style="margin:8px 0 0">시작일이 종료일보다 늦습니다.</p>':'')
 const inSpan=x=>(!span.from||x.date>=span.from)&&(!span.to||x.date<=span.to)
 /* 문자에 없는 연도를 수신 시각에서 판단: 수신보다 하루 넘게 앞서지 않는 가장 가까운 연도 */
 function yearFor(md,rx){
@@ -657,7 +658,7 @@ function queue(){
  const box=(k,n)=>'<div><b>'+n+'</b>'+k+'</div>'
  let h='<h2>불러오기 결과</h2><div class="sums">'+box('신규',ok)+box('중복',cnt('done')+dupLines)+box('취소',can+cnt('cancelwait'))+box('확인 필요',cnt('check','cancel','partial'))+box('제외',bad.length)+'</div>'+(cnt('saved')?'<p class="sub" style="margin-top:8px">방금 저장 '+cnt('saved')+'건</p>':'')
  const outs=st.filter(o=>o.s==='out'),outNew=outs.filter(o=>o.fresh).length
- if(batch.length)h+='<div style="margin-top:14px"><p class="sub" style="margin-bottom:7px;font-weight:600">가져올 기간 (거래일 기준)</p><div class="chips">'+SPANS.map(k=>'<button type="button" class="chip" data-act="span" data-k="'+k+'" aria-pressed="'+(span.k===k)+'">'+k+'</button>').join('')+'</div>'+(span.k==='직접 지정'?'<div style="display:flex;gap:8px;margin-top:10px"><label style="flex:1;min-width:0"><span class="sub">시작일</span><input type="date" data-span="from" value="'+span.from+'"></label><label style="flex:1;min-width:0"><span class="sub">종료일</span><input type="date" data-span="to" value="'+span.to+'"></label></div>':'')+(span.from&&span.to&&span.from>span.to?'<p class="err" style="margin:8px 0 0">시작일이 종료일보다 늦습니다.</p>':'')+(outs.length?'<p class="sub" style="margin-top:8px">기간 밖 '+outs.length+'건은 저장하지 않습니다.'+(outNew?' 이 중 아직 저장하지 않은 거래가 '+outNew+'건 있습니다. 나중에 기간을 바꿔 가져올 수 있습니다.':'')+'</p>':'')+'</div>'
+ if(batch.length)h+='<div style="margin-top:14px">'+spanHTML()+(outs.length?'<p class="sub" style="margin-top:8px">기간 밖 '+outs.length+'건은 저장하지 않습니다.'+(outNew?' 이 중 아직 저장하지 않은 거래가 '+outNew+'건 있습니다. 나중에 기간을 바꿔 가져올 수 있습니다.':'')+'</p>':'')+'</div>'
  if(rawFile)h+='<p class="item" style="color:var(--orange)">이 내용에는 이름이나 누적 사용액이 든 문자 원문이 있습니다. 가계부에는 저장하지 않지만, 파일이라면 새 단축어로 바꾼 뒤 지우는 것이 좋습니다.</p>'
  if(ok)h+='<button class="btn main wide" style="margin-top:12px" data-act="saveall">신규 '+ok+'건 한 번에 저장</button>'
  if(can)h+='<button class="btn wide" style="margin-top:8px" data-act="cancelall">원 승인이 확인된 취소 '+can+'건 반영</button>'
@@ -798,7 +799,7 @@ const ACT={
  more:()=>{S.limit+=200;render()},
  new:()=>{if(broken||$('dlg').open&&!mayLeave())return;batch=[];choose()},
  kbfile:()=>openImport(true),
- pickbox:()=>{if(!/^\d{4}$/.test($('card').value.trim())){alert('내 카드 끝 4자리를 숫자로 입력하세요.');$('card').focus();return}$('file').value='';$('file').click()},
+ pickbox:()=>{if(!/^\d{4}$/.test($('card').value.trim())){alert('내 카드 끝 4자리를 숫자로 입력하세요.');$('card').focus();return}if(span.from&&span.to&&span.from>span.to)return alert('시작일이 종료일보다 늦습니다. 기간을 확인하세요.');$('file').value='';$('file').click()},
  showmanual:(d,b)=>{const m=$('manual');m.hidden=!m.hidden;$('panel').querySelector('[data-act=showmanual]').setAttribute('aria-expanded',!m.hidden)},
  type:d=>edit(null,{type:d.type,w:d.w}),
  adjust:d=>adjust(d.w),
@@ -818,7 +819,7 @@ const ACT={
   if(!confirm('"'+r.name+' '+won(r.n)+'"에 '+(c?'취소를 반영':'연결')+'할까요?'))return
   applyLink(x,r)&&queue()
  },
- span:d=>{setSpan(d.k);queue()},
+ span:d=>{setSpan(d.k);if($('spanbox'))$('spanbox').innerHTML=spanHTML();if(batch.length)queue()},
  cancelall:()=>{
   /* 한 건 반영할 때마다 다시 판정해 같은 승인에 두 번 연결되지 않게 함 */
   let rows=db.rows,n=0;const start=db
@@ -876,7 +877,7 @@ document.addEventListener('pointerup',e=>{
 document.addEventListener('change',e=>{
  const t=e.target
  if(t.id==='restore'&&t.files[0])restore(t)
- if(t.dataset.span){span={...span,[t.dataset.span]:t.value};queue()}
+ if(t.dataset.span){span={...span,[t.dataset.span]:t.value};if($('spanbox')&&!$('spanbox').contains(t))$('spanbox').innerHTML=spanHTML();if(batch.length)queue()}
  if(t.id==='month'){S.ym=/^\d{4}-\d\d$/.test(t.value)?t.value:today().slice(0,7);$('query').value='';render()}
  if(t.dataset.cat!==undefined){const x=batch[t.dataset.cat];const v=t.value.slice(1);if(t.value[0]==='w')x.wallet=v;else{x.wallet='';x.cat=v;x.cu=Date.now()}x.auto=false}
 })
