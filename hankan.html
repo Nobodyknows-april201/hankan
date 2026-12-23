@@ -132,7 +132,7 @@ table{width:100%;border-collapse:collapse;font-size:15px}td{padding:6px 0;border
 .only-pad{display:none!important}
 .sums{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:10px}.sums div{background:var(--card);border-radius:12px;padding:8px 2px;text-align:center;font-size:13px;color:var(--sub)}.sums b{display:block;font-size:20px;color:var(--ink)}
 .copy{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin:8px 0 14px}.copy code{display:block;font:14px/1.5 ui-monospace,Menlo,monospace;word-break:break-all;margin-bottom:10px;user-select:all;-webkit-user-select:all}
-.guide li{margin-bottom:12px}.guide h3{font-size:18px;margin:22px 0 6px}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none}.way{margin:0;padding-left:22px}.way li{margin-bottom:8px}.guide li{margin-bottom:12px}.guide h3{font-size:18px;margin:22px 0 6px}
 ol{margin:8px 0 0;padding-left:22px}
 @media(min-width:760px){
  .app{max-width:1300px;padding:calc(var(--st) + 20px) 28px calc(var(--sb) + 40px) 244px;margin:0 auto 0 0}
@@ -528,14 +528,18 @@ function adjust(w){
 }
 
 /* ---------- 가져오기 ---------- */
-function openImport(){
+const cardField=()=>field('내 카드 끝 4자리 (이 기기에만 저장)','<input id="card" inputmode="numeric" maxlength="4" placeholder="0000" value="'+esc(myCard())+'">')
+const boxTop=()=>'<div class="card">'+cardField()+'<p style="font-weight:600;margin-bottom:6px">kb.txt 찾는 길</p><ol class="way"><li>아래 <b>kb.txt 고르기</b>를 누르고, 메뉴가 나오면 <b>파일 선택</b>을 누릅니다.</li><li>다른 폴더가 열리면 <b>둘러보기</b>나 왼쪽 위 <b>‹</b>로 처음 목록까지 나갑니다.</li><li><b>iCloud Drive → 단축어(Shortcuts)</b>에서 <b>kb.txt</b>를 누릅니다. 아이폰 안에 저장했다면 <b>나의 iPhone → 한칸</b>입니다.</li></ol><p class="sub" style="margin:8px 0 14px">안 보이면 검색 칸에 kb를 입력하세요.</p><button type="button" class="btn main wide" data-act="pickbox">kb.txt 고르기</button></div><button type="button" class="btn wide" data-act="showmanual" aria-expanded="false" style="margin:12px 0">파일을 못 찾으면 직접 붙여넣기</button>'
+function openImport(box){
+ if(box!==true)box=false
  setSpan('전체')
- show('가져오기','<button type="button" class="btn" data-act="new" style="margin-bottom:12px">‹ 구분 다시 선택</button>'+radios('source','어디서 가져오나요?',[KB,NAVER,...wallets()],KB)+'<div id="hint"></div><div class="field"><textarea id="input" rows="6" aria-label="가져올 내용" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="여기에 붙여넣기"></textarea></div><div class="btns" style="margin-bottom:18px"><button class="btn" id="paste">붙여넣기</button><button class="btn main" id="review">검토하기</button></div>'+field('또는 텍스트·CSV 파일','<input type="file" id="file" multiple accept=".txt,.csv,.tsv,text/plain,text/csv">')+'<div id="result" aria-live="polite"></div>')
+ const fileField=field('또는 텍스트·CSV 파일','<input type="file" id="file" multiple accept=".txt,.csv,.tsv,text/plain,text/csv"'+(box?' tabindex="-1"':'')+'>')
+ show(box?'국민카드 문자함':'가져오기',(box?boxTop():'')+'<div id="manual"'+(box?' hidden':'')+'><button type="button" class="btn" data-act="new" style="margin-bottom:12px">‹ 구분 다시 선택</button>'+radios('source','어디서 가져오나요?',[KB,NAVER,...wallets()],KB)+'<div id="hint"></div><div class="field"><textarea id="input" rows="6" aria-label="가져올 내용" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="여기에 붙여넣기"></textarea></div><div class="btns" style="margin-bottom:18px"><button class="btn" id="paste">붙여넣기</button><button class="btn main" id="review">검토하기</button></div>'+(box?'':fileField)+'</div>'+(box?'<div class="vh">'+fileField+'</div>':'')+'<div id="result" aria-live="polite"></div>')
  const src=()=>$('panel').querySelector('[name=source]:checked').value
  const clear=()=>{batch=[];$('result').innerHTML=''}
  const hint=()=>{
   const s=src();clear()
-  $('hint').innerHTML=s===KB?'<p class="sub" style="margin-bottom:12px">단축어가 모아 둔 문자함 파일을 아래에서 고르거나, 1588-1688에서 온 카드 문자를 붙여넣으세요. 같은 파일을 여러 번 불러와도 새 거래만 나옵니다.</p><button type="button" class="btn wide" data-act="guide" style="margin-bottom:16px">자동 수집 단축어 만드는 방법</button>'+field('내 카드 끝 4자리 (이 기기에만 저장)','<input id="card" inputmode="numeric" maxlength="4" placeholder="0000" value="'+esc(myCard())+'">')+field('거래 연도 (문자를 직접 붙여넣을 때만 사용)','<input id="year" inputmode="numeric" maxlength="4" value="'+today().slice(0,4)+'">'):'<p class="sub" style="margin-bottom:12px">한 줄에 한 건씩: 날짜와 시각(선택), 사용처, 금액, 구분, 참조번호(선택)<br>예) '+(s===TM?'2026-01-02 08:10,지하철,1550,결제':'2026-01-02,가상상점,12000,결제')+'<br>구분은 결제·취소·충전·인센티브입니다. 실제 결제액만 넣으세요.</p>'+(s!==NAVER?field('캡처 참고용 사진 (글자를 길게 눌러 복사)','<input type="file" accept="image/*" id="pic"><img id="photo" alt="" hidden>'):'')
+  $('hint').innerHTML=s===KB?'<p class="sub" style="margin-bottom:12px">단축어가 모아 둔 문자함 파일을 아래에서 고르거나, 1588-1688에서 온 카드 문자를 붙여넣으세요. 같은 파일을 여러 번 불러와도 새 거래만 나옵니다.</p><button type="button" class="btn wide" data-act="guide" style="margin-bottom:16px">자동 수집 단축어 만드는 방법</button>'+(box?'':cardField())+field('거래 연도 (문자를 직접 붙여넣을 때만 사용)','<input id="year" inputmode="numeric" maxlength="4" value="'+today().slice(0,4)+'">'):'<p class="sub" style="margin-bottom:12px">한 줄에 한 건씩: 날짜와 시각(선택), 사용처, 금액, 구분, 참조번호(선택)<br>예) '+(s===TM?'2026-01-02 08:10,지하철,1550,결제':'2026-01-02,가상상점,12000,결제')+'<br>구분은 결제·취소·충전·인센티브입니다. 실제 결제액만 넣으세요.</p>'+(s!==NAVER?field('캡처 참고용 사진 (글자를 길게 눌러 복사)','<input type="file" accept="image/*" id="pic"><img id="photo" alt="" hidden>'):'')
   if($('pic'))$('pic').onchange=()=>{const p=$('pic').files[0];if(!p)return;const u=URL.createObjectURL(p);$('photo').onload=()=>URL.revokeObjectURL(u);$('photo').src=u;$('photo').hidden=false}
  }
  hint();$('panel').querySelectorAll('[name=source]').forEach(e=>e.onchange=()=>{$('input').value='';$('file').value='';hint()})
@@ -793,7 +797,9 @@ const ACT={
  filter:d=>{S.filter=d.f;S.limit=200;const x=$('filters').scrollLeft;render();$('filters').scrollLeft=x},
  more:()=>{S.limit+=200;render()},
  new:()=>{if(broken||$('dlg').open&&!mayLeave())return;batch=[];choose()},
- kbfile:()=>{openImport();if(myCard())$('file').click();else $('card').focus()},
+ kbfile:()=>openImport(true),
+ pickbox:()=>{if(!/^\d{4}$/.test($('card').value.trim())){alert('내 카드 끝 4자리를 숫자로 입력하세요.');$('card').focus();return}$('file').value='';$('file').click()},
+ showmanual:(d,b)=>{const m=$('manual');m.hidden=!m.hidden;$('panel').querySelector('[data-act=showmanual]').setAttribute('aria-expanded',!m.hidden)},
  type:d=>edit(null,{type:d.type,w:d.w}),
  adjust:d=>adjust(d.w),
  ana:d=>{Object.assign(S.a,{[d.k]:d.v,slice:'',bar:-1});if(d.k==='t')S.a.cat='';if(d.k==='u'){const q=period(S.a.was||'월',S.a.d);if(today()>=q.from&&today()<=q.to)S.a.d=today();S.a.was=d.v}render()},
