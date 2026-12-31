@@ -258,7 +258,8 @@ addEventListener('storage',sync);document.addEventListener('visibilitychange',()
 /* 전체 교체 직전 현재 상태를 따로 보관 */
 function replaceAll(d){
  if(raw){try{localStorage.setItem(PREV,JSON.stringify({at:today(),raw}))}catch{alert('교체 전 자동 보관에 실패했습니다. 저장 공간이 부족하니 먼저 백업 파일을 만들어 주세요.');return false}}
- return commit(d)
+ if(!commit(d))return false
+ meta(()=>({opened:{}}));render();return true
 }
 const prev=()=>{try{const p=JSON.parse(localStorage.getItem(PREV)),d=JSON.parse(p.raw);return valid(d)?{at:p.at,d:migrate(d)}:null}catch{return null}}
 
@@ -336,7 +337,7 @@ function home(){
  if(db.rows.length&&(days===null||days>=7&&m.edits))side+='<button class="alert calm" data-act="backup"><span><b>'+(days===null?'아직 백업한 적이 없습니다':'마지막 백업 후 '+days+'일 지났습니다')+'</b><small>누르면 백업 파일을 만듭니다</small></span><span style="flex:none;font-size:24px" aria-hidden="true">›</span></button>'
  side+='<button class="alert calm" data-act="kbfile"><span><b>국민카드 문자함 불러오기</b><small>단축어가 모아 둔 문자 파일에서 새 결제만 가져옵니다</small></span><span style="flex:none;font-size:24px" aria-hidden="true">›</span></button>'
  side+='<button class="alert calm" data-act="capfile"><span><b>캡처로 불러오기</b><small>'+NAVER+', '+esc(localName())+' 내역 화면을 읽어 거래로 바꿉니다</small></span><span style="flex:none;font-size:24px" aria-hidden="true">›</span></button>'
- side+='<div class="card"><h2>선불카드 잔액</h2>'+wallets().map(n=>{const b=balance(n),on=isOpen(n);return '<div class="wal"><div class="between"><span style="font-weight:600">'+esc(n)+'</span>'+(on?'<b style="font-size:20px'+(b<0?';color:var(--red)':'')+'">'+won(b)+'</b>':'<span class="sub">잔액 미설정</span>')+'</div>'+(on&&b<0?'<p class="sub">빠진 충전 기록이 있거나 시작 잔액이 다릅니다.</p>':'')+'<div class="btns"><button class="btn" data-act="type" data-type="충전" data-w="'+esc(n)+'">충전</button><button class="btn" data-act="adjust" data-w="'+esc(n)+'">'+(on?'잔액 맞추기':'현재 잔액 입력')+'</button></div></div>'}).join('')+'</div>'
+ side+='<div class="card"><h2>선불카드 잔액</h2>'+wallets().map(n=>{const b=balance(n),on=isOpen(n);return '<div class="wal"><div class="between"><span style="font-weight:600">'+esc(n)+'</span>'+(on?'<b style="font-size:20px'+(b<0?';color:var(--red)':'')+'">'+won(b)+'</b>':'<span class="sub">잔액 미설정</span>')+'</div>'+(on&&setAt(n)?'<p class="sub">'+esc(dayText(setAt(n).slice(0,10))+' '+setAt(n).slice(11))+'에 맞춤</p>':'')+(on&&b<0?'<p class="sub">빠진 충전 기록이 있거나 시작 잔액이 다릅니다.</p>':'')+'<div class="btns"><button class="btn" data-act="type" data-type="충전" data-w="'+esc(n)+'">충전</button><button class="btn" data-act="adjust" data-w="'+esc(n)+'">'+(on?'잔액 맞추기':'현재 잔액 입력')+'</button></div></div>'}).join('')+'</div>'
  const cs=byCat(a.filter(isExp)),recent=db.rows.filter(r=>r.date.startsWith(S.ym)).sort(newest).slice(0,6)
  const top=cs.length?'<div class="card isout"><div class="between" style="margin-bottom:6px"><h2>어디에 썼나</h2><button class="btn" data-act="tab" data-tab="ana">분석</button></div>'+cs.slice(0,4).map(([k,v])=>'<div class="catline"><div class="between"><span>'+esc(k)+'</span><span>'+won(v)+' <span class="sub">'+Math.round(v/exp*100)+'%</span></span></div><div class="bar"><i style="width:'+v/exp*100+'%"></i></div></div>').join('')+(cs.length>4?'<p class="sub">그 외 '+(cs.length-4)+'개 항목 '+won(sumOf(cs.slice(4),c=>c[1]))+'</p>':'')+'</div>':''
  const rec='<div class="card"><div class="between" style="margin-bottom:8px"><h2>최근 내역</h2><button class="btn" data-act="import">가져오기</button></div>'+(recent.length?'<div class="rows">'+recent.map(r=>rowHTML(r,true)).join('')+'</div><button class="btn wide" style="margin-top:10px" data-act="tab" data-tab="list">전체 보기</button>':'<div class="empty">이 달의 기록이 없습니다.<button class="btn main" data-act="new">첫 기록 추가</button></div>')+'</div>'
@@ -448,9 +449,9 @@ $('dlg').oncancel=e=>{e.preventDefault();if(mayLeave())$('dlg').close()}
 $('dlg').onclose=()=>{if($('dlg').open)return;batch=[];dirty=false;$('panel').innerHTML='';sync()}
 const done=()=>{dirty=false;batch=[];$('dlg').close()}
 let timer
-function toast(text,before){
+function toast(text,before,undo){
  const after=db;clearTimeout(timer);$('toast').innerHTML='<span>'+esc(text)+'</span>'+(before?'<button>실행 취소</button>':'');$('toast').hidden=false
- if(before)$('toast').querySelector('button').onclick=()=>{$('toast').hidden=true;if(db===after)commit(before);else alert('그 뒤에 다른 변경이 있어 되돌릴 수 없습니다.')}
+ if(before)$('toast').querySelector('button').onclick=()=>{$('toast').hidden=true;if(db===after){if(commit(before))undo?.()}else alert('그 뒤에 다른 변경이 있어 되돌릴 수 없습니다.')}
  timer=setTimeout(()=>$('toast').hidden=true,before?8000:3500)
 }
 const field=(label,inner)=>'<label class="field"><span class="lb">'+label+'</span>'+inner+'</label>'
@@ -515,6 +516,33 @@ function edit(id,pre={}){
  }
  if(old)$('del').onclick=()=>{const before=db;if(commit({...db,rows:base.filter(y=>y.id!==r.id),...(r.keys.length?{skip:[...new Set([...(db.skip||[]),...r.keys])]}:{})})){done();toast('삭제했습니다',before)}}
 }
+/* 잔액을 맞춘 시각(백업일과 같은 곳에 보관). 그보다 앞선 거래는 이미 그 잔액에 들어 있으므로 불러와도 다시 빼지 않음 */
+const setAt=w=>meta().opened?.[w]||''
+const markSet=w=>{const was=meta().opened||{};meta(()=>({opened:{...was,[w]:new Date(Date.now()+32400000).toISOString().slice(0,16).replace('T',' ')}}));render();return ()=>{meta(()=>({opened:was}));render()}}
+const early=(x,w)=>{const at=setAt(w);return !!at&&(x.time?x.date+' '+x.time<=at:x.date<at.slice(0,10))}
+let settle={}
+const kept=(x,w)=>isOpen(w)&&(setAt(w)?settle[w]!==false&&early(x,w):settle[w]===true)
+/* 거래 r에 생긴 변화(back이면 취소)가 잔액에 주는 영향을 시작 잔액에서 되돌림 */
+function hold(open,x,r,n,back){const w=walletOf(r);if(w&&kept(x,w))open[w]-=(isCharge(r)?n:-n)*(back?-1:1)}
+function needSettle(ws){
+ const w=ws.find(w=>w&&isOpen(w)&&!setAt(w)&&settle[w]===undefined);if(!w)return false
+ queue();$('result').querySelector('[data-settlebox]')?.scrollIntoView({block:'center'});alert(w+' 잔액에 이미 반영된 거래인지 먼저 고르세요.');return true
+}
+function settleHTML(st){
+ const m=new Map()
+ batch.forEach((x,i)=>{
+  const {s,c}=st[i];let r=null,back=false
+  if(s==='ok'||s==='check')r=toRow(x);else if(['cancelok','cancel','partial'].includes(s)&&c.length){r=c[0];back=true}else if(s==='cancelwait'){r={kind:'개인',pay:x.src};back=true}
+  const w=r&&walletOf(r);if(!w||!isOpen(w))return
+  m.set(w,[...(m.get(w)||[]),{x,sure:s==='ok'||s==='cancelok'||s==='cancelwait',d:(isCharge(r)?x.n:-x.n)*(back?-1:1)}])
+ })
+ return [...m].map(([w,a])=>{
+  const at=setAt(w),pre=a.filter(o=>early(o.x,w)),b=v=>'<button type="button" class="chip" data-act="keepbal" data-w="'+esc(w)+'" data-v="'+v+'" aria-pressed="'+(settle[w]===!!v)+'">'+(v?'이미 반영됨':'아직 아님')+'</button>'
+  if(at&&!pre.length)return ''
+  const after=balance(w)+sumOf(a.filter(o=>o.sure&&!kept(o.x,w)),o=>o.d)
+  return '<div class="item" data-settlebox><b>'+esc(w)+' 잔액</b>'+(at?'<label class="check" style="margin:4px 0"><input type="checkbox" data-keep="'+esc(w)+'"'+(settle[w]!==false?' checked':'')+'><span>잔액을 맞춘 '+esc(dayText(at.slice(0,10))+' '+at.slice(11))+' 이전 거래 '+pre.length+'건은 잔액에서 다시 빼지 않기</span></label>':'<p class="sub" style="margin:4px 0 8px">이 거래 '+a.length+'건이 지금 장부 잔액 '+won(balance(w))+'에 이미 반영돼 있나요?</p><div class="chips">'+b(1)+b('')+'</div>')+(at||settle[w]!==undefined?'<p class="sub" style="margin-top:8px">신규 거래를 저장하면 장부 잔액은 <b>'+won(after)+'</b>입니다.</p>':'')+'</div>'
+ }).join('')
+}
 function adjust(w){
  const on=isOpen(w),book=balance(w)
  show(on?'잔액 맞추기':'현재 잔액 입력','<form id="entry" autocomplete="off" novalidate><p style="font-weight:600">'+esc(w)+'</p><p class="sub" style="margin-bottom:14px">'+(on?'장부 잔액 '+won(book)+'. 카드에 실제로 남은 금액을 넣으면 차이를 사용한 금액으로 기록합니다.':'카드에 지금 남은 금액을 넣으세요. 이 금액에서 시작해 충전은 더하고 사용은 뺍니다.')+'</p><label class="money"><input id="num" inputmode="numeric" data-money0 aria-label="실제 잔액" placeholder="0"><b>원</b></label><p class="err" id="err" role="alert"></p><p id="gap" role="status" style="font-weight:600;margin-bottom:16px"></p>'+(on?'<div id="usebox" hidden>'+radios('cat','사용한 항목',db.cats,w===TM&&db.cats.includes('교통비')?'교통비':fallback())+'</div>':'')+'</form>','저장')
@@ -523,11 +551,11 @@ function adjust(w){
  $('entry').onsubmit=e=>{
   e.preventDefault();if(val()===null){$('err').textContent='남은 금액을 입력하세요. 없으면 0을 넣으세요.';return}
   const g=gap(),before=db,open=v=>({...db,open:{...db.open,[w]:v}})
-  if(!on){if(commit(open(val()-book))){done();toast('잔액을 설정했습니다',before)}return}
-  if(!g){done();return toast('장부와 일치합니다')}
-  if(g<0){if(confirm('충전 기록 없이 시작 잔액만 '+won(-g)+' 올릴까요?')&&commit(open(db.open[w]-g))){done();toast('시작 잔액을 고쳤습니다',before)}return}
+  if(!on){if(commit(open(val()-book))){done();toast('잔액을 설정했습니다',before,markSet(w))}return}
+  if(!g){done();markSet(w);return toast('장부와 일치합니다')}
+  if(g<0){if(confirm('충전 기록 없이 시작 잔액만 '+won(-g)+' 올릴까요?')&&commit(open(db.open[w]-g))){done();toast('시작 잔액을 고쳤습니다',before,markSet(w))}return}
   const cat=$('entry').querySelector('[name=cat]:checked').value,trip=cat.startsWith('출장')
-  if(commit({...db,rows:[...db.rows,{id:newId(),date:today(),time:'',src:'직접',kind:trip?'출장':'개인',name:w+' 사용 합계',cat,pay:w,n:g,paid:0,keys:[]}]})){S.ym=today().slice(0,7);done();render();toast(won(g)+' 사용으로 기록했습니다',before)}
+  if(commit({...db,rows:[...db.rows,{id:newId(),date:today(),time:'',src:'직접',kind:trip?'출장':'개인',name:w+' 사용 합계',cat,pay:w,n:g,paid:0,keys:[]}]})){S.ym=today().slice(0,7);done();render();toast(won(g)+' 사용으로 기록했습니다',before,markSet(w))}
  }
 }
 
@@ -703,7 +731,7 @@ function yearFor(md,rx){
 }
 function parse(from,s,year){
  const kb=from===KB,src=kb?'KB'+myCard():from
- batch=[];bad=[];dupLines=0;rawFile=false;boxCount=null;const seen=new Map(),lines=new Set(),ix=index()
+ batch=[];bad=[];settle={};dupLines=0;rawFile=false;boxCount=null;const seen=new Map(),lines=new Set(),ix=index()
  const no=(why,text)=>bad.push({why,text})
  function add(line,date,name,m,type,time='',ref='',more={}){
   const n=Number(m.replaceAll(',','')),kind=['충전','인센티브'].includes(type)?type:'개인';name=name.trim()
@@ -837,6 +865,7 @@ function queue(){
  if(batch.some((x,i)=>x.cap&&['ok','check'].includes(st[i].s)))h+='<p class="sub" style="margin-top:12px">캡처와 비교해 이름과 금액을 확인하세요. 이름은 눌러서 고칠 수 있고, 고친 이름은 다음에도 적용됩니다.</p>'
  if(rawFile)h+='<p class="item" style="color:var(--orange)">이 내용에는 이름이나 누적 사용액이 든 문자 원문이 있습니다. 가계부에는 저장하지 않지만, 파일이라면 새 단축어로 바꾼 뒤 지우는 것이 좋습니다.</p>'
  const cw=can+cnt('cancelwait')
+ h+=settleHTML(st)
  if(ok)h+='<button class="btn main wide" style="margin-top:12px" data-act="saveall">신규 '+ok+'건 한 번에 저장'+(cw?' + 취소 '+cw+'건 반영':'')+'</button>'
  if(can&&!ok)h+='<button class="btn main wide" style="margin-top:12px" data-act="cancelall">원 승인이 확인된 취소 '+can+'건 반영</button>'
  const items=batch.map((x,i)=>({x,i,...st[i]})).sort((p,q)=>order[p.s]-order[q.s]),nm=r=>esc([r.date.slice(5),r.time,r.name,r.pay].filter(Boolean).join(' '))
@@ -877,32 +906,33 @@ function queue(){
 }
 /* 원 승인이 확실한 취소를 모두 반영. 같은 승인에 두 번 연결하지 않음 */
 function applyCancels(){
- let rows=db.rows,n=0;const used=new Set()
+ let rows=db.rows,n=0;const used=new Set(),open={...db.open}
  for(const x of batch){
   const o=x.saved?{}:stateOf(x);if(o.s!=='cancelok'||used.has(o.c[0].id))continue
-  const id=o.c[0].id;used.add(id);n++
+  const id=o.c[0].id;used.add(id);n++;hold(open,x,o.c[0],x.n,true)
   rows=rows.map(y=>y.id===id?{...y,keys:[...y.keys,x.key],cancel:x.date}:y)
  }
- return n&&commit({...db,rows})?n:0
+ return n&&commit({...db,rows,...(db.open?{open}:{})})?n:0
 }
 function finish(text,before){
  if(batch.every(x=>['saved','done'].includes(stateOf(x).s))){done();toast(text,before)}else queue()
 }
 function saveItems(items,cancels){
- const rows=db.rows.slice(),taken=new Set(index().keys)
+ if(needSettle(items.map(x=>walletOf(toRow(x)))))return
+ const rows=db.rows.slice(),taken=new Set(index().keys),open={...db.open}
  for(const x of items){
   let key=x.key,k=2;const used=q=>taken.has(q)
   while(used(key))key=x.base+'|#'+k++
-  taken.add(key);rows.push(toRow(x,key))
+  const w=toRow(x,key);taken.add(key);rows.push(w);hold(open,x,w,x.n)
  }
  const before=db
- if(!commit({...db,rows}))return
+ if(!commit({...db,rows,...(db.open?{open}:{})}))return
  items.forEach(x=>x.saved=true);S.ym=items.map(x=>x.date).sort().at(-1).slice(0,7);render()
  const n=cancels?applyCancels():0
  finish(items.length+'건 저장'+(n?', 취소 '+n+'건 반영':'')+'했습니다',before)
 }
 
-function applyLink(x,r){return commit({...db,rows:db.rows.map(y=>y.id===r.id?{...y,keys:[...y.keys,x.key],cancel:x.type==='취소'?x.date:y.cancel||''}:y)})}
+function applyLink(x,r){const open={...db.open};if(x.type==='취소'&&!r.cancel)hold(open,x,r,r.n,true);return commit({...db,...(db.open?{open}:{}),rows:db.rows.map(y=>y.id===r.id?{...y,keys:[...y.keys,x.key],cancel:x.type==='취소'?x.date:y.cancel||''}:y)})}
 function guide(){
  batch=[];const c=myCard(),code=(id,t)=>'<div class="copy"><code id="'+id+'">'+esc(t)+'</code><button type="button" class="btn wide" data-act="copy" data-from="'+id+'">복사</button></div>'
  show('문자 자동 수집 설정','<div class="guide"><p>카드 문자가 오면 아이폰 단축어가 필요한 항목만 골라 파일에 한 줄씩 적습니다. 이름과 누적 사용액은 적지 않고, 인터넷으로 보내지 않습니다.</p>'
@@ -1010,18 +1040,22 @@ const ACT={
  saveone:d=>saveItems([batch[d.i]]),
  link:d=>{
   const x=batch[d.i],c=x.type==='취소',r=byId(d.id)
+  if(c&&needSettle([walletOf(r)]))return
   if(!confirm('"'+r.name+' '+won(r.n)+'"에 '+(c?'취소를 반영':'연결')+'할까요?'))return
   applyLink(x,r)&&queue()
  },
+ keepbal:d=>{settle[d.w]=!!d.v;queue()},
  span:d=>{setSpan(d.k);if($('spanbox'))$('spanbox').innerHTML=spanHTML();if(batch.length)queue()},
- cancelall:()=>{const before=db,n=applyCancels();if(n)finish('취소 '+n+'건을 반영했습니다',before)},
+ cancelall:()=>{if(needSettle(batch.map(x=>stateOf(x)).filter(o=>o.s==='cancelok').map(o=>walletOf(o.c[0]))))return;const before=db,n=applyCancels();if(n)finish('취소 '+n+'건을 반영했습니다',before)},
  skip:d=>{if(confirm('이 문자를 가계부에 넣지 않고 넘길까요? 다음에 불러와도 중복으로 처리됩니다.')&&commit({...db,skip:[...(db.skip||[]),batch[d.i].key]}))queue()},
  part:d=>{
   const x=batch[d.i],r=byId(d.id),n=x.partN??x.n
   if(!amount(n)||n>r.n)return alert('취소된 금액은 1원 이상, 원 결제 '+won(r.n)+' 이하로 입력하세요.')
   if(r.paid&&r.paid>r.n-n)return alert('이미 정산받은 출장비보다 작아집니다. 연결된 출장비 수입을 먼저 고치세요.')
   if(!confirm('"'+r.name+'" '+won(r.n)+'에서 '+won(n)+'을 빼고 '+won(r.n-n)+'으로 바꿀까요?'))return
-  if(commit({...db,rows:db.rows.map(y=>y.id!==r.id?y:{...y,keys:[...y.keys,x.key],...(n===y.n?{cancel:x.date}:{n:y.n-n,part:[...(y.part||[]),{d:x.date,n}]})})}))queue()
+  if(needSettle([walletOf(r)]))return
+  const open={...db.open};hold(open,x,r,n,true)
+  if(commit({...db,...(db.open?{open}:{}),rows:db.rows.map(y=>y.id!==r.id?y:{...y,keys:[...y.keys,x.key],...(n===y.n?{cancel:x.date}:{n:y.n-n,part:[...(y.part||[]),{d:x.date,n}]})})}))queue()
  },
  guide:()=>{if($('dlg').open&&!mayLeave())return;guide()},
  copy:async(d,el)=>{const t=$(d.from).textContent;try{await navigator.clipboard.writeText(t);el.textContent='복사했습니다'}catch{const g=getSelection();g.selectAllChildren($(d.from));el.textContent='선택했습니다. 길게 눌러 복사하세요'}setTimeout(()=>{if(el.isConnected)el.textContent='복사'},2500)},
@@ -1039,7 +1073,7 @@ const ACT={
   /* 기존 기록의 출처와 중복 확인용 키도 함께 바꿔 대조·중복 검사를 유지 */
   const rows=db.rows.map(r=>({...r,src:r.src===old?v:r.src,pay:r.pay===old?v:r.pay,...(r.wallet===old?{wallet:v}:{}),keys:r.keys.map(k=>k.startsWith(old+'|')?v+k.slice(old.length):k)}))
   const open={...db.open};if(Object.hasOwn(open,old)){open[v]=open[old];if(v!==old)delete open[old]}
-  if(commit({...db,local:v,rows,open}))toast('이름을 저장했습니다')
+  if(commit({...db,local:v,rows,open})&&(meta(m=>{const o={...m.opened};if(o[old]&&v!==old){o[v]=o[old];delete o[old]}return {opened:o}}),render(),true))toast('이름을 저장했습니다')
  },
  undoall:()=>{const p=prev();if(p&&confirm(p.at+' 상태('+p.d.rows.length+'건)로 되돌릴까요?')&&replaceAll(p.d))toast('되돌렸습니다')},
  rawout:()=>save(raw,'한칸-손상원본-'+today()+'.txt','text/plain'),
@@ -1068,11 +1102,12 @@ document.addEventListener('change',e=>{
  if(t.id==='restore'&&t.files[0])restore(t)
  if(t.dataset.span){span={...span,[t.dataset.span]:t.value};if($('spanbox')&&!$('spanbox').contains(t))$('spanbox').innerHTML=spanHTML();if(batch.length)queue()}
  if(t.id==='month'){S.ym=/^\d{4}-\d\d$/.test(t.value)?t.value:today().slice(0,7);$('query').value='';render()}
+ if(t.dataset.keep!==undefined){settle[t.dataset.keep]=t.checked;queue()}
  if(t.dataset.name!==undefined){
   const x=batch[t.dataset.name],v=t.value.trim();if(!v){t.value=x.name;return}
   x.name=v;const g=guess(v),e=$('result').querySelector('[data-cat="'+t.dataset.name+'"]');if(g&&!x.cu&&!x.wallet){x.cat=g;if(e)e.value='c'+g}
  }
- if(t.dataset.cat!==undefined){const x=batch[t.dataset.cat];const v=t.value.slice(1);if(t.value[0]==='w')x.wallet=v;else{x.wallet='';x.cat=v;x.cu=Date.now()}x.auto=false}
+ if(t.dataset.cat!==undefined){const x=batch[t.dataset.cat];const v=t.value.slice(1),ow=x.wallet;if(t.value[0]==='w')x.wallet=v;else{x.wallet='';x.cat=v;x.cu=Date.now()}x.auto=false;if(x.wallet!==ow&&[x.wallet,ow].some(w=>w&&isOpen(w)))queue()}
 })
 $('month').onclick=()=>{try{$('month').showPicker()}catch{}}
 render()
